@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>모터 어셈블리 (Three.js)</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      html, body, #app { width: 100%; height: 100%; overflow: hidden; }
+      body { background: #8e8e8e; }
+      .hud {
+        position: fixed;
+        z-index: 10;
+        top: 12px;
+        left: 12px;
+        padding: 10px 12px;
+        background: rgba(255, 255, 255, 0.78);
+        border: 1px solid rgba(0, 0, 0, 0.1);
+        border-radius: 6px;
+        font: 13px/1.4 system-ui, "Segoe UI", sans-serif;
+        color: #1a1d22;
+        max-width: min(380px, 95vw);
+        max-height: 92vh;
+        overflow-y: auto;
+        pointer-events: auto;
+      }
+      .hud .param-row { margin-bottom: 8px; font-size: 12px; }
+      .hud .param-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin-bottom: 3px; }
+      .hud .param-row label { font-weight: 500; margin-bottom: 0; }
+      .hud .param-row .val { font-variant-numeric: tabular-nums; color: #555; }
+      .hud .param-row input[type="range"] { width: 100%; }
+      .hud .param-row--subhead { font-weight: 600; color: #333; margin: 10px 0 4px; font-size: 11px; }
+      .hud .fan-panel { margin: 8px 0; padding-top: 8px; border-top: 1px solid rgba(0,0,0,0.08); }
+      .hud .fan-title { font-weight: 600; font-size: 12px; margin-bottom: 8px; }
+      .hud .fan-hint { font-size: 10px; color: #555; margin: -2px 0 8px; }
+      .hud label { display: block; font-weight: 600; margin-bottom: 4px; }
+      .hud .hint { font-size: 11px; color: #444; font-weight: 400; margin-top: 2px; }
+      .hud input[type="range"] { width: 100%; vertical-align: middle; }
+      .hud .fly-hint { font-size: 11px; line-height: 1.4; color: #333; margin-bottom: 10px; }
+      .hud kbd { font: 0.9em ui-monospace, monospace; background: #eee; padding: 0 3px; border-radius: 2px; }
+      .hud .mode-row { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+      .hud .mode-label { font-weight: 600; margin-bottom: 0; }
+      .hud .orbit-hint, .hud .fly-hint { font-size: 11px; line-height: 1.4; color: #333; margin-bottom: 8px; }
+      .hud .rot-panel { margin: 10px 0; padding-top: 8px; border-top: 1px solid rgba(0,0,0,0.08); }
+      .hud .rot-title { font-weight: 600; font-size: 12px; margin-bottom: 6px; }
+      .hud .rot-row { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 12px; }
+      .hud .rot-row span { width: 14px; font-weight: 600; }
+      .hud .rot-row button { min-width: 32px; padding: 2px 6px; font: 12px system-ui, sans-serif; cursor: pointer; }
+      .hud .rot-reset { margin-top: 6px; width: 100%; padding: 4px; font: 12px system-ui, sans-serif; cursor: pointer; }
+      .hud .pos-units { font-weight: 400; color: #555; font-size: 11px; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <aside class="hud" aria-label="뷰어 옵션">
+      <div class="mode-row">
+        <input type="checkbox" id="mode-fly" />
+        <label for="mode-fly" class="mode-label">1인칭 FLY (끄면 궤도·팬·줌)</label>
+      </div>
+      <p class="fly-hint" id="fly-hint" hidden>
+        FLY: <kbd>W A S D</kbd> <kbd>R</kbd>/<kbd>F</kbd> <kbd>Q</kbd>/<kbd>E</kbd> 화살표,
+        <strong>왼클 드래그</strong> 시야
+      </p>
+      <p class="orbit-hint" id="orbit-hint">
+        기본: <strong>드래그</strong> 회전, <strong>휠</strong> 줌, <strong>우클+드래그</strong> 또는
+        <kbd>Ctrl</kbd>+드래그 팬(환경에 따라)
+      </p>
+      <div class="rot-panel">
+        <div class="rot-title">모터 축 회전 (90°)</div>
+        <div class="rot-row">
+          <span>X</span>
+          <button type="button" id="motor-rx-p" title="X +90°">+</button>
+          <button type="button" id="motor-rx-m" title="X −90°">−</button>
+        </div>
+        <div class="rot-row">
+          <span>Y</span>
+          <button type="button" id="motor-ry-p" title="Y +90°">+</button>
+          <button type="button" id="motor-ry-m" title="Y −90°">−</button>
+        </div>
+        <div class="rot-row">
+          <span>Z</span>
+          <button type="button" id="motor-rz-p" title="Z +90°">+</button>
+          <button type="button" id="motor-rz-m" title="Z −90°">−</button>
+        </div>
+        <button type="button" class="rot-reset" id="motor-rot-reset">초기 자세</button>
+      </div>
+      <div class="rot-panel">
+        <div class="rot-title">
+          모터+블레이드 위치 <span class="pos-units">(월드 mm, ±20)</span>
+        </div>
+        <div class="rot-row">
+          <span>X</span>
+          <button type="button" id="motor-px-p" title="X +20 mm">+</button>
+          <button type="button" id="motor-px-m" title="X −20 mm">−</button>
+        </div>
+        <div class="rot-row">
+          <span>Y</span>
+          <button type="button" id="motor-py-p" title="Y +20 mm">+</button>
+          <button type="button" id="motor-py-m" title="Y −20 mm">−</button>
+        </div>
+        <div class="rot-row">
+          <span>Z</span>
+          <button type="button" id="motor-pz-p" title="Z +20 mm">+</button>
+          <button type="button" id="motor-pz-m" title="Z −20 mm">−</button>
+        </div>
+        <button type="button" class="rot-reset" id="motor-pos-reset">위치 초기화</button>
+      </div>
+      <div class="rot-panel fan-panel">
+        <div class="fan-title">팬 / 블레이드 (캡은 refHub/3, mm)</div>
+        <p class="fan-hint">
+          드래그 중 숫자만 갱신, <strong>손을 떼면</strong> 메쉬 재생성. mm·도(°).
+        </p>
+        <div class="param-row">
+          <div class="param-head">
+            <label for="fan-ref-hub">캡 기준 (refHub)</label>
+            <span class="val" id="fan-ref-hub-v"></span>
+          </div>
+          <input type="range" id="fan-ref-hub" min="40" max="100" value="70" step="1" />
+        </div>
+        <div class="param-row">
+          <div class="param-head">
+            <label for="fan-tip-base">말단 기준 반경 (fanTipRBase)</label>
+            <span class="val" id="fan-tip-base-v"></span>
+          </div>
+          <input type="range" id="fan-tip-base" min="100" max="280" value="200" step="1" />
+        </div>
+        <div class="param-row">
+          <div class="param-head">
+            <label for="fan-len">날 길이 비 (lengthRatio)</label>
+            <span class="val" id="fan-len-v"></span>
+          </div>
+          <input type="range" id="fan-len" min="5" max="50" value="40" step="1" />
+        </div>
+        <div class="param-row">
+          <div class="param-head">
+            <label for="fan-cap-len">캡 샤프트 방향 길이</label>
+            <span class="val" id="fan-cap-len-v"></span>
+          </div>
+          <input type="range" id="fan-cap-len" min="8" max="56" value="32" step="1" />
+        </div>
+        <div class="param-row">
+          <div class="param-head">
+            <label for="fan-thick">날 두께 (익스트루드)</label>
+            <span class="val" id="fan-thick-v"></span>
+          </div>
+          <input type="range" id="fan-thick" min="20" max="250" value="120" step="5" />
+        </div>
+        <div class="param-row">
+          <div class="param-head">
+            <label for="fan-chord">폭 스케일 (chordWidth)</label>
+            <span class="val" id="fan-chord-v"></span>
+          </div>
+          <input type="range" id="fan-chord" min="20" max="80" value="50" step="1" />
+        </div>
+        <div class="param-row">
+          <div class="param-head">
+            <label for="fan-gap">엽 간격 (gapRad)</label>
+            <span class="val" id="fan-gap-v"></span>
+          </div>
+          <input type="range" id="fan-gap" min="10" max="40" value="26" step="1" />
+        </div>
+        <div class="param-row">
+          <div class="param-head">
+            <label for="fan-pitch"
+              >회전면·현선 각(피치) (°)</label
+            >
+            <span class="val" id="fan-pitch-v"></span>
+          </div>
+          <input
+            type="range"
+            id="fan-pitch"
+            min="-40"
+            max="40"
+            value="0"
+            step="1"
+          />
+        </div>
+        <div class="param-row">
+          <div class="param-head">
+            <label for="fan-cap-twist"
+              >캡(원통) 축 기준 전역 트위스트 (°)</label
+            >
+            <span class="val" id="fan-cap-twist-v"></span>
+          </div>
+          <input
+            type="range"
+            id="fan-cap-twist"
+            min="-90"
+            max="90"
+            value="0"
+            step="1"
+          />
+        </div>
+        <div class="param-row">
+          <div class="param-head">
+            <label for="fan-y">팬면 Y 오프셋 (bladeY)</label>
+            <span class="val" id="fan-y-v"></span>
+          </div>
+          <input type="range" id="fan-y" min="0" max="150" value="20" step="5" />
+        </div>
+        <button type="button" class="rot-reset" id="fan-param-reset">팬 기본값</button>
+      </div>
+      <div class="param-row" style="margin-top: 6px">
+        <div class="param-head">
+          <label for="shaft-rpm">샤프트 회전 (RPM)</label>
+          <span class="val" id="shaft-rpm-v"></span>
+        </div>
+        <input
+          type="range"
+          id="shaft-rpm"
+          min="0"
+          max="5000"
+          value="300"
+          step="10"
+        />
+      </div>
+      <div class="hint" style="font-size: 10px; margin: 0 0 6px; color: #555">
+        0이면 정지. 유속·스월은 이 각속(팬)에 비례합니다.
+      </div>
+      <div class="param-row" style="margin-top: 6px">
+        <div class="param-head">
+          <label for="flow-eta">부하 (공기·덕트 저항)</label>
+          <span class="val" id="flow-eta-v"></span>
+        </div>
+        <input
+          type="range"
+          id="flow-eta"
+          min="20"
+          max="100"
+          value="100"
+          step="2"
+        />
+      </div>
+      <div class="hint" style="font-size: 10px; margin: 0 0 6px; color: #555">
+        낮을수록 흐름 감쇠(휴리스틱). 100% = 설계 부하 없음.
+      </div>
+      <div
+        class="hint"
+        id="flow-heur-v"
+        style="font-size: 10px; margin: 0 0 8px; color: #4a4a4a"
+      >
+        A비·피치계수 — 유속(입자)에 곱
+      </div>
+      <div
+        class="hint"
+        id="flow-state-v"
+        style="font-size: 10px; margin: 0 0 6px; color: #2a3a4a; font-weight: 600"
+      >
+        유동 상태 —
+      </div>
+      <div class="param-row" style="margin-top: 4px">
+        <div class="param-head">
+          <label for="duct-section">덕트 단면 한 변 (mm)</label>
+          <span class="val" id="duct-section-v"></span>
+        </div>
+        <input
+          type="range"
+          id="duct-section"
+          min="320"
+          max="3600"
+          value="520"
+          step="5"
+        />
+      </div>
+      <div class="hint" style="font-size: 10px; margin: 0 0 8px; color: #555">
+        좁을수록 단면 유속↑(연속), 벽·충돌↑. 손 떼면 덕트·입자 재생성.
+      </div>
+      <div class="param-row" style="margin-top: 4px; align-items: center">
+        <input type="checkbox" id="flow-vis-speed" checked />
+        <label for="flow-vis-speed" style="margin: 0; font-weight: 600"
+          >입자: 속도 색상(히트맵)</label
+        >
+      </div>
+      <div class="param-row" style="margin-top: 4px; align-items: center">
+        <input type="checkbox" id="flow-vis-soft" />
+        <label for="flow-vis-soft" style="margin: 0; font-weight: 600"
+          >부드러운 점(셰이더, 크기=속도)</label
+        >
+      </div>
+      <div class="param-row" style="margin-top: 6px">
+        <div class="param-head">
+          <label for="duct-opacity">덕트 껍질 (%)</label>
+          <span class="val" id="duct-opacity-v"></span>
+        </div>
+        <input
+          type="range"
+          id="duct-opacity"
+          min="6"
+          max="55"
+          value="24"
+          step="1"
+        />
+      </div>
+      <div class="hint" style="font-size: 10px; margin: 2px 0 8px">
+        덕트 안 +Y 유속(입자), 로터 각속·팬에 연동.
+      </div>
+      <label for="exterior-opacity">모터 외관 투명도</label>
+      <div class="hint">높일수록 외관(하우징)이 투명해져 내부가 보입니다.</div>
+      <input
+        id="exterior-opacity"
+        type="range"
+        min="0"
+        max="100"
+        value="0"
+        step="1"
+      />
+    </aside>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
